@@ -28,12 +28,15 @@ public class MediaManagementService {
   private final CloudinaryGateway cloud;
 
   public UploadTicket upload(Upload f) {
-    var business = access.business(f.businessId());
+    Business business = null;
+    if (f.businessId() == null) access.requireAdmin();
+    else business = access.business(f.businessId());
     MediaAsset a = new MediaAsset();
     a.setBusiness(business);
     a.setResourceType(f.resourceType());
     a.setAltText(f.altText());
-    a.setPublicId("ocop/" + business.getId() + "/" + UUID.randomUUID());
+    a.setPublicId(
+        "ocop/" + (business == null ? "admin" : business.getId().toString()) + "/" + UUID.randomUUID());
     long timestamp = Instant.now().getEpochSecond();
     a.setUploadExpiresAt(Instant.ofEpochSecond(timestamp).plusSeconds(900));
     var ticket = cloud.ticket(a.getPublicId(), a.getResourceType(), timestamp);
@@ -52,12 +55,27 @@ public class MediaManagementService {
   private MediaAsset owned(UUID id) {
     var a =
         assets.findById(id).orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
-    access.business(a.getBusiness().getId());
+    // Assets without a business (dataset imports, tourism places) belong to the Admin.
+    if (a.getBusiness() == null) access.requireAdmin();
+    else access.business(a.getBusiness().getId());
     return a;
   }
 
+  /** True when the asset may be attached to content owned by business (null = Admin-owned). */
+  private boolean usable(MediaAsset a, Business business) {
+    if (a.getBusiness() == null) return access.admin();
+    return business != null && a.getBusiness().getId().equals(business.getId());
+  }
+
   public ManagementMapper.Media complete(UUID id) {
-    MediaAsset a = owned(id);
+    return verify(owned(id));
+  }
+
+  /**
+   * Checks the uploaded file on Cloudinary and marks the asset READY. Callers check ownership
+   * first.
+   */
+  public ManagementMapper.Media verify(MediaAsset a) {
     if (a.getStatus().equals("READY")) return mapper.media(a);
     if (!a.getStatus().equals("PENDING") || a.getUploadExpiresAt().isBefore(Instant.now()))
       ManagementAccess.invalid("Yêu cầu tải lên đã hết hạn hoặc đã bị xóa");
@@ -91,7 +109,7 @@ public class MediaManagementService {
     a.setStatus("READY");
     access.stamp(a, false);
     assets.flush();
-    changes.record("media", a, a.getBusiness().getId(), "UPLOAD", "");
+    changes.record("media", a, ManagementMapper.id(a.getBusiness()), "UPLOAD", "");
     return mapper.media(a);
   }
 
@@ -147,7 +165,7 @@ public class MediaManagementService {
     cloud.destroy(a.getPublicId(), a.getResourceType());
     a.setStatus("DELETED");
     access.stamp(a, false);
-    changes.record("media", a, a.getBusiness().getId(), "DELETE", "");
+    changes.record("media", a, ManagementMapper.id(a.getBusiness()), "DELETE", "");
   }
 
   public record Usage(String targetType, UUID targetId, int sortOrder) {}
@@ -166,7 +184,7 @@ public class MediaManagementService {
             (r, q, b) -> b.and(b.equal(r.get("targetType"), type), b.equal(r.get("targetId"), id)),
             org.springframework.data.domain.Sort.by("sortOrder"))
         .stream()
-        .map(l -> mapper.media(l.getAsset()))
+        .map(mapper::media)
         .toList();
   }
 
@@ -180,7 +198,8 @@ public class MediaManagementService {
   public void attach(String type, UUID id, MediaAttachment f) {
     BaseEntity target = target(type, id);
     Business business = target instanceof Business b ? b : ((ManagedContent) target).getBusiness();
-    if (business == null) ManagementAccess.invalid("Nội dung chưa được gán cơ sở");
+    // Content without a business (e.g. tourism places) is managed by the Admin only.
+    if (business == null) access.requireAdmin();
     if (new HashSet<>(f.mediaIds()).size() != f.mediaIds().size())
       ManagementAccess.invalid("Danh sách ảnh/video bị trùng");
     if (target instanceof ManagedContent c) management.draft(c, false, f.version());
@@ -194,8 +213,7 @@ public class MediaManagementService {
           .lockAll(f.mediaIds())
           .forEach(
               a -> {
-                if (!a.getBusiness().getId().equals(business.getId())
-                    || !a.getStatus().equals("READY"))
+                if (!usable(a, business) || !a.getStatus().equals("READY"))
                   ManagementAccess.invalid("Tài nguyên chưa sẵn sàng hoặc không thuộc cơ sở này");
                 selected.put(a.getId(), a);
               });
@@ -207,6 +225,11 @@ public class MediaManagementService {
     var old =
         links.findAll(
             (r, q, b) -> b.and(b.equal(r.get("targetType"), type), b.equal(r.get("targetId"), id)));
+    if (f.roles() != null && f.roles().size() != f.mediaIds().size())
+      ManagementAccess.invalid("Mỗi ảnh/video cần đúng một vai trò");
+    // Without roles in the request, a file keeps the role it had here (e.g. set by the import).
+    Map<UUID, String> previousRoles = new HashMap<>();
+    old.forEach(l -> previousRoles.put(l.getAsset().getId(), l.getRole()));
     links.deleteAll(old);
     links.flush();
     if (target instanceof Product p) {
@@ -225,6 +248,8 @@ public class MediaManagementService {
       l.setTargetType(type);
       l.setTargetId(id);
       l.setSortOrder(order);
+      l.setRole(
+          f.roles() != null ? f.roles().get(order) : previousRoles.getOrDefault(mediaId, ""));
       access.stamp(l, true);
       links.save(l);
       if (target instanceof Product p) p.addImage(a.getSecureUrl(), order);
@@ -236,6 +261,6 @@ public class MediaManagementService {
       order++;
     }
     access.stamp(target, false);
-    changes.record(type, target, business.getId(), "MEDIA_UPDATE", "");
+    changes.record(type, target, ManagementMapper.id(business), "MEDIA_UPDATE", "");
   }
 }

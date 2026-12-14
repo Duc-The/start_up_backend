@@ -31,21 +31,47 @@ public final class ManagementRequest {
       @NotNull @Size(max = 50) Set<UUID> categoryIds,
       @NotNull @Size(max = 50) Set<UUID> activityIds,
       @NotNull @Size(max = 50) Set<UUID> amenityIds,
+      /** Ticket lines shown to visitors ("Người lớn" 50000); null keeps the current list. */
+      @Size(max = 20) List<@Valid TicketPriceForm> ticketPrices,
       Long version) {}
 
+  /** priceVnd null means the line has no amount (e.g. "Liên hệ"); 0 means free. */
+  public record TicketPriceForm(
+      @NotBlank(message = "Tên loại vé không được trống") @Size(max = 100) String label,
+      @Min(value = 0, message = "Giá vé không được âm") Long priceVnd) {}
+
+  /**
+   * label: "Nhãn nổi bật", e.g. "Sản phẩm chủ đạo"; featured: shown under "Sản phẩm nổi bật" of
+   * the place story; story: "Câu chuyện sản phẩm". null keeps the current value.
+   */
   public record ProductForm(
       @NotNull UUID manufacturerPoiId,
       @NotNull UUID productTypeId,
       @NotBlank(message = "Tên sản phẩm không được trống") String name,
       @NotBlank(message = "Mô tả sản phẩm không được trống") String description,
-      Long version) {}
+      @Size(max = 100, message = "Nhãn nổi bật tối đa 100 ký tự") String label,
+      Boolean featured,
+      @Size(max = 5000, message = "Câu chuyện sản phẩm tối đa 5000 ký tự") String story,
+      Long version) {
+    public ProductForm(
+        UUID manufacturerPoiId, UUID productTypeId, String name, String description, Long version) {
+      this(manufacturerPoiId, productTypeId, name, description, null, null, null, version);
+    }
+  }
 
   public record ListingForm(
       @NotNull UUID poiId,
       @NotNull UUID productId,
       @Positive(message = "Giá phải lớn hơn 0") long priceVnd,
-      @Min(value = 0, message = "Tồn kho không được âm") int stockQuantity,
-      boolean active) {}
+      /** "Giá cao nhất" of a price range (e.g. by size); null for a single price. */
+      @Positive(message = "Giá cao nhất phải lớn hơn 0") Long priceMaxVnd,
+      @Min(value = 0, message = "Tồn kho không được âm") Integer stockQuantity,
+      boolean active) {
+    public ListingForm(
+        UUID poiId, UUID productId, long priceVnd, Integer stockQuantity, boolean active) {
+      this(poiId, productId, priceVnd, null, stockQuantity, active);
+    }
+  }
 
   public record CertificateForm(
       UUID productId,
@@ -59,9 +85,10 @@ public final class ManagementRequest {
       LocalDate expiresOn,
       Long version) {}
 
+  /** One production step of a story: heading is the step itself, body an optional detail. */
   public record Section(
-      @NotBlank String heading,
-      @NotBlank String body,
+      @NotBlank(message = "Bước quy trình cần có nội dung") String heading,
+      @NotNull String body,
       @NotNull @Size(max = 20) List<UUID> mediaIds) {}
 
   public record StoryForm(
@@ -72,8 +99,28 @@ public final class ManagementRequest {
       @NotBlank String introduction,
       @NotNull String founder,
       @Min(1) @Max(2100) Integer foundedYear,
+      // The order here is the order of the fields in the Admin form.
+      @Size(max = 300) String founderTitle,
+      @Size(max = 5000) String founderStory,
       @NotNull @Size(max = 100) List<@Valid Section> sections,
-      Long version) {}
+      @Size(max = 300) String experienceName,
+      @Size(max = 5000) String experience,
+      Long version) {
+    /** Founder and experience fields left out (null) keep their current value. */
+    public StoryForm(
+        UUID poiId,
+        String name,
+        String slug,
+        String introduction,
+        String founder,
+        Integer foundedYear,
+        List<Section> sections,
+        Long version) {
+      this(
+          poiId, name, slug, introduction, founder, foundedYear, null, null, sections, null, null,
+          version);
+    }
+  }
 
   public record EventForm(
       @NotNull UUID poiId,
@@ -88,12 +135,14 @@ public final class ManagementRequest {
       @NotNull String recurrence,
       Long version) {}
 
+  /** featured: shown under "Trending Tour"; null keeps the current value. */
   public record TourForm(
       @NotNull UUID businessId,
       @NotBlank String name,
       @NotBlank @Pattern(regexp = "^[a-z0-9]+(-[a-z0-9]+)*$", message = "Slug không hợp lệ")
           String slug,
       @NotBlank String description,
+      Boolean featured,
       Long version) {}
 
   public record StopForm(@NotNull UUID poiId, @Min(0) int visitDurationMinutes) {}
@@ -123,7 +172,22 @@ public final class ManagementRequest {
       @Pattern(regexp = "^#[0-9a-fA-F]{6}$", message = "Mã màu không hợp lệ") String colorHex,
       UUID parentId,
       @Min(0) int sortOrder,
-      boolean active) {
+      boolean active,
+      @Size(max = 10000, message = "Giới thiệu tối đa 10.000 ký tự") String introduction,
+      @Size(max = 20000, message = "Lịch sử tối đa 20.000 ký tự") String history,
+      @Size(max = 20000, message = "Quy trình tối đa 20.000 ký tự") String productionProcess) {
+    public CatalogForm(
+        String name,
+        String code,
+        String slug,
+        String iconUrl,
+        String colorHex,
+        UUID parentId,
+        int sortOrder,
+        boolean active) {
+      this(name, code, slug, iconUrl, colorHex, parentId, sortOrder, active, null, null, null);
+    }
+
     public CatalogForm {
       code = ocop.vn.ocop_tourims_platform.common.CatalogCodes.normalize(code);
     }
@@ -140,14 +204,32 @@ public final class ManagementRequest {
 
   public record Moderation(@NotNull ReviewStatus status, @NotBlank String reason) {}
 
+  /**
+   * businessId null: an Admin-owned asset, for content that belongs to no business (e.g. tourism
+   * places imported from the dataset). Only an Admin may upload one.
+   */
   public record Upload(
-      @NotNull UUID businessId,
+      UUID businessId,
       @NotNull @Pattern(regexp = "image|video", message = "Chỉ hỗ trợ ảnh hoặc video")
           String resourceType,
       @NotNull @Size(max = 500) String altText) {}
 
+  /**
+   * roles: optional, one per media id: what the file is for at the target (for a story: business,
+   * founder, process or tour). Left out, each file keeps the role it already had there.
+   */
   public record MediaAttachment(
-      @NotNull @Size(max = 50) List<@NotNull UUID> mediaIds, @NotNull Long version) {}
+      @NotNull @Size(max = 50) List<@NotNull UUID> mediaIds,
+      @NotNull Long version,
+      @Size(max = 50)
+          List<
+                  @NotNull @Pattern(regexp = "^[a-z0-9-]{0,30}$", message = "Vai trò ảnh không hợp lệ")
+                  String>
+              roles) {
+    public MediaAttachment(List<UUID> mediaIds, Long version) {
+      this(mediaIds, version, null);
+    }
+  }
 
   public record Fulfillment(@NotNull OrderItem.FulfillmentStatus status) {}
 

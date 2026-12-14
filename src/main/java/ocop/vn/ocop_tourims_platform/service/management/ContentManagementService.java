@@ -73,6 +73,12 @@ public class ContentManagementService {
     else p.removeCoordinates();
     validateHours(f.openingHours());
     p.setOpeningHours(f.openingHours());
+    if (f.ticketPrices() != null)
+      p.setTicketPrices(
+          new ArrayList<>(
+              f.ticketPrices().stream()
+                  .map(t -> new Poi.TicketPrice(t.label().strip(), t.priceVnd()))
+                  .toList()));
     // Reconcile links in place to avoid deleting and re-inserting the same unique key in one flush.
     new ArrayList<>(p.getCategoryLinks())
         .stream()
@@ -144,6 +150,9 @@ public class ContentManagementService {
     p.setProductType(get(types, f.productTypeId()));
     p.setName(f.name().strip());
     p.setDescription(f.description().strip());
+    if (f.label() != null) p.setLabel(f.label().strip());
+    if (f.featured() != null) p.setFeatured(f.featured());
+    if (f.story() != null) p.setStory(f.story().strip());
     return save("products", products, p, created, f.version());
   }
 
@@ -164,6 +173,9 @@ public class ContentManagementService {
     l.setPoi(poi);
     l.setProduct(product);
     l.setPriceVnd(f.priceVnd());
+    // A max equal to the price is just a single price.
+    l.setPriceMaxVnd(
+        f.priceMaxVnd() == null || f.priceMaxVnd() == f.priceVnd() ? null : f.priceMaxVnd());
     l.setStockQuantity(f.stockQuantity());
     l.setActive(f.active());
     access.stamp(l, id == null);
@@ -226,6 +238,10 @@ public class ContentManagementService {
     s.setIntroduction(f.introduction());
     s.setFounder(f.founder());
     s.setFoundedYear(f.foundedYear());
+    if (f.founderTitle() != null) s.setFounderTitle(f.founderTitle().strip());
+    if (f.founderStory() != null) s.setFounderStory(f.founderStory().strip());
+    if (f.experienceName() != null) s.setExperienceName(f.experienceName().strip());
+    if (f.experience() != null) s.setExperience(f.experience().strip());
     Set<UUID> ids = new LinkedHashSet<>();
     f.sections().forEach(section -> ids.addAll(section.mediaIds()));
     if (ids.size() > 50)
@@ -236,8 +252,11 @@ public class ContentManagementService {
           .lockAll(ids)
           .forEach(
               asset -> {
-                if (!asset.getBusiness().getId().equals(s.getBusiness().getId())
-                    || !asset.getStatus().equals("READY"))
+                boolean owned =
+                    asset.getBusiness() == null
+                        ? access.admin()
+                        : asset.getBusiness().getId().equals(s.getBusiness().getId());
+                if (!owned || !asset.getStatus().equals("READY"))
                   ManagementAccess.invalid(
                       "Ảnh/video câu chuyện phải sẵn sàng và thuộc cùng cơ sở");
                 selected.put(asset.getId(), asset);
@@ -299,6 +318,7 @@ public class ContentManagementService {
     t.setName(f.name());
     t.setSlug(f.slug());
     t.setDescription(f.description());
+    if (f.featured() != null) t.setFeatured(f.featured());
     return save("tours", tours, t, created, f.version());
   }
 

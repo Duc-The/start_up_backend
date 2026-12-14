@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import ocop.vn.ocop_tourims_platform.entity.*;
 import ocop.vn.ocop_tourims_platform.repository.management.ManagementAuditManagementRepository;
 import ocop.vn.ocop_tourims_platform.service.HomeCache;
+import ocop.vn.ocop_tourims_platform.service.PublicCaches;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.*;
 
@@ -17,6 +18,7 @@ public class ManagementChanges {
   private final ManagementAccess access;
   private final org.springframework.context.ApplicationEventPublisher events;
   private final HomeCache cache;
+  private final PublicCaches publicCaches;
 
   public void record(String type, BaseEntity target, UUID business, String action, String detail) {
     access.stamp(target, false);
@@ -34,5 +36,6 @@ public class ManagementChanges {
   @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
   public void changed(Changed event) {
     cache.invalidate();
+    publicCaches.evictAll();
   }
 }

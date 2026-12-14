@@ -13,13 +13,15 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Creates one login per role on the local profile so permissions can be tested. Accounts only:
+ * no business or content is seeded; real data comes from the Admin import.
+ */
 @Component @Profile("local") @Order(100) @RequiredArgsConstructor
 public class LocalTestAccounts implements ApplicationRunner {
   private final UserRepository users;
   private final RoleRepository roles;
   private final UserManagementRepository administration;
-  private final BusinessManagementRepository businesses;
-  private final BusinessMemberManagementRepository members;
   private final PasswordEncoder passwords;
   @Value("${local-test.password:Ocop@123456}") private String password;
   @Override @Transactional public void run(ApplicationArguments args) {
@@ -29,10 +31,6 @@ public class LocalTestAccounts implements ApplicationRunner {
       if(users.findByEmailIgnoreCase(email).isPresent()) continue;
       User u=new User();u.setEmail(email);u.setDisplayName(switch(code){case "ADMIN"->"Quản trị OCOP GO";case "PARTNER"->"Đối tác OCOP GO";default->"Khách hàng OCOP GO";});
       u.setPasswordHash(passwords.encode(password));u.addRole(roles.findByCode(code).orElseThrow(),null);users.saveAndFlush(u);
-      if(code.equals("PARTNER")) {
-        Business b=new Business();b.setName("Cơ sở thử nghiệm OCOP GO");b.setIntroduction("Cơ sở dành cho tài khoản đối tác thử nghiệm");businesses.saveAndFlush(b);
-        BusinessMember m=new BusinessMember();m.setBusiness(b);m.setUser(u);members.save(m);
-      }
     }
   }
 }

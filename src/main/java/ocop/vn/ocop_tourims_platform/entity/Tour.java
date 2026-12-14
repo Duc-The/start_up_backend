@@ -45,6 +45,12 @@ public class Tour extends ManagedContent {
   @ColumnDefault("'DRAFT'")
   private Status status = Status.DRAFT;
 
+  /** Picked by an admin to appear under "Trending Tour" on the tour page. */
+  @Setter
+  @Column(nullable = false)
+  @ColumnDefault("false")
+  private boolean featured;
+
   @OneToMany(mappedBy = "tour", cascade = CascadeType.ALL, orphanRemoval = true)
   @BatchSize(size = 100)
   @OrderBy("stopOrder ASC")

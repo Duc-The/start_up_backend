@@ -11,17 +11,6 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
-  # MongoDB
-  mongo:
-    image: mongo:8
-    environment:
-      MONGO_INITDB_ROOT_USERNAME: ocop
-      MONGO_INITDB_ROOT_PASSWORD: ocop_mongo_dev
-    ports:
-      - "27018:27017"
-    volumes:
-      - mongo_data:/data/db
-
   # Redis
   redis:
     image: redis:7
@@ -33,5 +22,4 @@ services:
 
 volumes:
   postgres_data:
-  mongo_data:
   redis_data:

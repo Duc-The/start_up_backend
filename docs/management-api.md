@@ -6,7 +6,7 @@ Import `docs/management.postman_collection.json` vào Postman để dùng 121 m�
 
 ## Chạy và cấu hình
 
-Yêu cầu Java 21, PostgreSQL, Redis và MongoDB theo `application.yml` hiện tại.
+Yêu cầu Java 21, PostgreSQL và Redis theo `application.yml` hiện tại.
 
 ```powershell
 $env:CLOUDINARY_CLOUD_NAME = "ten-cloud"
@@ -211,7 +211,7 @@ Chọn đúng một trong productId/poiId. OCOP chỉ cho sản phẩm và phả
 {"poiId":"UUID-poi","name":"Câu chuyện thương hiệu","slug":"cau-chuyen-thuong-hieu","introduction":"Giới thiệu","founder":"Tên người sáng lập","foundedYear":1945,"sections":[{"heading":"Quy trình sản xuất","body":"Nội dung dạng văn bản","mediaIds":["UUID-media"]}],"version":0}
 ```
 
-Nội dung là văn bản. Frontend không render body thành HTML chưa làm sạch. Media nhúng trong section được ghi nhận liên kết để chặn xóa nhầm. Dữ liệu câu chuyện dùng JSONB trong PostgreSQL để giao dịch và quyền sở hữu nhất quán với POI; chưa phát sinh bản sao MongoDB.
+Nội dung là văn bản. Frontend không render body thành HTML chưa làm sạch. Media nhúng trong section được ghi nhận liên kết để chặn xóa nhầm. Dữ liệu câu chuyện dùng JSONB trong PostgreSQL để giao dịch và quyền sở hữu nhất quán với POI.
 
 ### EventForm
 
@@ -321,7 +321,7 @@ Danh sách dùng phân trang tại SQL; dữ liệu liên quan dùng LAZY/BatchS
 
 HTTP 400 dữ liệu không hợp lệ, 401 chưa đăng nhập/token hết hiệu lực, 403 thiếu quyền, 404 không có dữ liệu, 409 trùng/ràng buộc/version cũ/tài nguyên đang sử dụng, 503 dịch vụ dữ liệu hoặc Cloudinary gián đoạn. Thông báo và Bean Validation mặc định bằng tiếng Việt.
 
-Chạy `mvn -o test` trong môi trường có PostgreSQL/Redis/MongoDB hiện tại. Bộ kiểm tra gồm xác thực, home và API quản lý qua HTTP thật; Cloudinary được giả lập riêng.
+Chạy `mvn -o test` trong môi trường có PostgreSQL/Redis hiện tại. Bộ kiểm tra gồm xác thực, home và API quản lý qua HTTP thật; Cloudinary được giả lập riêng.
 
 
 ## Upload biểu tượng danh mục và ảnh/video trong popup
@@ -332,3 +332,39 @@ Chạy `mvn -o test` trong môi trường có PostgreSQL/Redis/MongoDB hiện t�
 - Popup sửa địa điểm, sản phẩm, chứng nhận, câu chuyện, sự kiện, tour và cơ sở có bộ chọn tệp trực tiếp. Tài nguyên nội dung vẫn dùng ticket có `businessId` và bước complete hiện có, kiểm tra quyền sở hữu như trước.
 - Tải tệp xong, chọn **Lưu danh sách ảnh/video** để gắn vào nội dung. Danh sách giữ các ảnh đã có, phần tử đầu là ảnh đại diện. Nội dung mới cần lưu trước để có ID; sau đó mở Xem / sửa để gắn ảnh/video. Sản phẩm chỉ nhận ảnh; nội dung khác nhận ảnh và video.
 - Giới hạn nội dung: ảnh 10 MB, video 200 MB; tối đa 50 tài nguyên trên một nội dung. Backend API secret chỉ cấu hình qua môi trường backend.
+
+
+## Public discovery API (giao diện PDF)
+
+Các endpoint GET dưới `/api/v1/discovery` trả về `ApiResponse` và không yêu cầu đăng nhập:
+
+| Endpoint | Dữ liệu |
+| --- | --- |
+| `/groups?keyword=` | Nhóm đặc sản, parentId, số sản phẩm và nhà sản xuất bao gồm nhóm con |
+| `/groups/{id}?page=0&size=12` | Giới thiệu, lịch sử, quy trình, nhóm con và trang sản phẩm |
+| `/products?keyword=&typeId=&poiId=&page=0&size=12` | Sản phẩm công khai, lọc theo nhóm/cơ sở, giá thấp nhất khi có điểm bán |
+| `/products/{id}` | Ảnh, nhà sản xuất, điểm bán và chứng nhận còn hiệu lực |
+| `/places/{id}/content` | Liên hệ, câu chuyện, quy trình, sự kiện, chứng nhận và video Reels của địa điểm |
+| `/tours` | Tour đã công bố và các điểm dừng được phép hiển thị |
+
+Phân trang bắt đầu từ 0, tối đa 100 bản ghi. Chỉ hiển thị sản phẩm và cơ sở đã công bố, đang hoạt động. Giá, tồn kho và chứng nhận chưa có dữ liệu xác nhận không được tự tạo. Ba trường nội dung nhóm sản phẩm `introduction`, `history`, `productionProcess` được cập nhật qua CatalogForm trong Admin.
+
+API `/home` vẫn phục vụ bộ lọc, tìm kiếm địa điểm, marker, chi tiết và chỉ đường. API quản trị, tài khoản, đơn hàng/thanh toán được giữ nguyên. HomeHeader, hook useHomePage và MainLayout cũ được thay bằng trang Home mới; UserController rỗng được loại bỏ. Không xóa bảng hoặc dữ liệu.
+
+
+## Demo lập lịch trình tour
+
+- `GET /api/v1/trips/home`: các khung gợi ý một ngày/nhiều ngày, ảnh lấy từ địa điểm công khai.
+- `POST /api/v1/trips/generate`: tạo bản nháp từ địa điểm đang hoạt động, đã công bố và có tọa độ. Không yêu cầu đăng nhập.
+
+Ví dụ request:
+
+```json
+{"destination":"Đà Nẵng","startDate":"2026-11-26","endDate":"2026-11-28","travelGroup":"FRIENDS","budget":2000000,"interests":["SHOPPING","EXPERIENCE"],"notes":"Ưu tiên trải nghiệm sản vật địa phương"}
+```
+
+`travelGroup`: SOLO, COUPLE, FRIENDS, FAMILY. `interests`: MEAL, HOTEL, SHOPPING, EXPERIENCE. Lịch trình gồm 1–7 ngày, mặc định 3 điểm/ngày, không lặp địa điểm trong gợi ý ban đầu. Thuật toán ưu tiên nhu cầu rồi chọn điểm gần nhau theo tọa độ; đường đi thực tế, khoảng cách và thời gian lấy riêng từ API Map4D hiện có. Không tính giá tour khi chưa có giá dịch vụ xác nhận; ngân sách và nhóm du lịch được giữ trong bản nháp. Ghi chú tự do được giữ để người dùng đối chiếu, chưa diễn giải bằng mô hình AI.
+
+Frontend: `/` là Home tour; `/trip/new` nhập nhu cầu; `/trip/plan` xem/chỉnh bản nháp; `/explore` giữ chức năng khám phá địa điểm/sản phẩm. Bản nháp được lưu trong sessionStorage của tab, không ghi thành tour công khai hoặc đơn đặt tour. Chia sẻ xuất nội dung lịch trình cùng liên kết từng địa điểm.
+
+Kịch bản demo: mở Home → bấm tìm kiếm → chọn ngày đi/về trong tối đa 7 ngày → tạo lịch trình → đổi ngày và phương tiện → thêm địa điểm qua tìm kiếm → đổi thứ tự bằng kéo thả hoặc nút lên/xuống → kiểm tra tuyến Map4D cập nhật → tải lại trang để kiểm tra bản nháp còn được giữ trong tab.

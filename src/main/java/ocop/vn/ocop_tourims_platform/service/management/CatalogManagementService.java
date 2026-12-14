@@ -52,7 +52,10 @@ public class CatalogManagementService {
               null,
               t.getParent() == null ? null : t.getParent().getId(),
               t.getSortOrder(),
-              t.isActive());
+              t.isActive(),
+              t.getIntroduction(),
+              t.getHistory(),
+              t.getProductionProcess());
       case PoiCategory c ->
           new Catalog(
               c.getId(),
@@ -157,6 +160,9 @@ public class CatalogManagementService {
         if (f.slug() == null || !f.slug().matches("^[a-z0-9]+(-[a-z0-9]+)*$"))
           ManagementAccess.invalid("Slug không hợp lệ");
         t.setName(f.name());
+        if (f.introduction() != null) t.setIntroduction(f.introduction());
+        if (f.history() != null) t.setHistory(f.history());
+        if (f.productionProcess() != null) t.setProductionProcess(f.productionProcess());
         t.setSlug(f.slug());
         t.setIconUrl(f.iconUrl());
         t.setSortOrder(f.sortOrder());

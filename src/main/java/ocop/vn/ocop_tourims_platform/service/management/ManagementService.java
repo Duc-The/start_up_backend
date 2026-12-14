@@ -110,6 +110,20 @@ public class ManagementService {
     c.setLastManagementChange(java.time.Instant.now());
   }
 
+  /**
+   * Sets the state of content saved by a dataset import: published at once or kept as a draft,
+   * as the Admin chose for the whole import. The caller has checked that the user is an Admin.
+   */
+  public void imported(ManagedContent c, boolean created, boolean publish) {
+    if (!created && c.getPublicationStatus() == PublicationStatus.ARCHIVED)
+      ManagementAccess.invalid("Nội dung đã lưu trữ không được sửa");
+    c.setPublicationStatus(publish ? PublicationStatus.PUBLISHED : PublicationStatus.DRAFT);
+    c.setRejectionReason("");
+    visibility(c);
+    access.stamp(c, created);
+    c.setLastManagementChange(java.time.Instant.now());
+  }
+
   private void visibility(ManagedContent c) {
     boolean published = c.getPublicationStatus() == PublicationStatus.PUBLISHED;
     if (c instanceof Poi p) {

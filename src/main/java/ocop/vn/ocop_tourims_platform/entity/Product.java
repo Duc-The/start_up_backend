@@ -57,6 +57,49 @@ public class Product extends ManagedContent {
   @ColumnDefault("true")
   private boolean active = true;
 
+  /** Dataset code ("Mã Product"), upper case. */
+  @Column(name = "source_code", unique = true)
+  private String sourceCode;
+
+  /** "Danh mục", e.g. "Thực phẩm chức năng". */
+  @Setter
+  @Column(nullable = false)
+  @ColumnDefault("''")
+  private String category = "";
+
+  /** "Câu chuyện sản phẩm". */
+  @Setter
+  @Column(nullable = false, columnDefinition = "text")
+  @ColumnDefault("''")
+  private String story = "";
+
+  /** "Là sản phẩm OCOP" as declared; the stars come from its OCOP certification. */
+  @Setter
+  @Column(name = "is_ocop", nullable = false)
+  @ColumnDefault("false")
+  private boolean ocop;
+
+  /** "Nhãn sản phẩm", e.g. "sản phẩm chủ đạo", "sản phẩm bán chạy". */
+  @Setter
+  @Column(nullable = false)
+  @ColumnDefault("''")
+  private String label = "";
+
+  @Setter
+  @Column(name = "is_featured", nullable = false)
+  @ColumnDefault("false")
+  private boolean featured;
+
+  /** "Đang bán". Unlike active, it does not hide the product. */
+  @Setter
+  @Column(name = "is_on_sale", nullable = false)
+  @ColumnDefault("true")
+  private boolean onSale = true;
+
+  public void setSourceCode(String sourceCode) {
+    this.sourceCode = SourceCodes.normalize(sourceCode);
+  }
+
   @OneToMany(mappedBy = "product")
   @BatchSize(size = 100)
   private Set<ProductListing> listings = new HashSet<>();

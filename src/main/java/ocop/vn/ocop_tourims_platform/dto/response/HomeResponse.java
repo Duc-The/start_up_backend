@@ -49,19 +49,55 @@ public final class HomeResponse {
       Map<?, ?> openingHours,
       List<Media> media,
       List<Option> activities,
-      List<Option> amenities) {}
+      List<Option> amenities,
+      PoiInfo info) {}
+
+  /** Details of a place as imported or entered by the Admin; empty strings mean "not given". */
+  public record PoiInfo(
+      String description,
+      String industry,
+      Long priceMinVnd,
+      Long priceMaxVnd,
+      String openingHoursNote,
+      String phone,
+      String email,
+      String website,
+      Map<String, String> socialLinks,
+      Integer yearBuilt,
+      String managingUnit,
+      List<TicketPrice> ticketPrices,
+      String dataSource,
+      BigDecimal externalRating,
+      Integer externalRatingCount,
+      String externalRatingSource) {}
+
+  /** priceVnd is null when the line has no amount (e.g. "Liên hệ"). */
+  public record TicketPrice(String label, Long priceVnd) {}
 
   public record Certificate(
-      String name, String type, Short ocopStars, java.time.LocalDate expiresOn) {}
+      String name,
+      String type,
+      Short ocopStars,
+      java.time.LocalDate expiresOn,
+      String issuingAuthority,
+      java.time.LocalDate issuedOn,
+      /** Scanned certificate attached in the admin portal; null when none. */
+      String imageUrl) {}
 
+  /** listingId and priceVnd are null for a product made at the place but not priced there. */
   public record ProductCard(
       UUID id,
       UUID listingId,
       String name,
       String imageUrl,
-      long priceVnd,
-      int stockQuantity,
+      Long priceVnd,
+      Long priceMaxVnd,
+      Integer stockQuantity,
+      String stockStatus,
       List<Certificate> certifications) {}
+
+  /** The signed-in user's own review of a place; status HIDDEN when an admin hid it. */
+  public record MyReview(UUID id, short rating, String comment, String status, Instant updatedAt) {}
 
   public record Review(
       UUID id,

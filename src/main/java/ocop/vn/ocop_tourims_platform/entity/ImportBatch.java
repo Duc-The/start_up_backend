@@ -41,5 +41,17 @@ public class ImportBatch extends BaseEntity {
   @Column(nullable = false)
   private Instant expiresAt;
 
+  /** Dataset imports: the media files declared from the MEDIA folder, one map per file. */
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(nullable = false, columnDefinition = "jsonb")
+  @ColumnDefault("'[]'::jsonb")
+  private List<Map<String, Object>> media = new ArrayList<>();
+
+  /** Dataset imports: what was created/updated, per sheet, filled in by the commit. */
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(nullable = false, columnDefinition = "jsonb")
+  @ColumnDefault("'{}'::jsonb")
+  private Map<String, Object> summary = new LinkedHashMap<>();
+
   @Version private long version;
 }

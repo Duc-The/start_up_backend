@@ -22,9 +22,18 @@ public class ManagementMapper {
       int width,
       int height,
       Double duration,
-      String altText) {}
+      String altText,
+      /** What the file is for where it is attached (e.g. a story: business, founder, process, tour); empty in the library. */
+      String role) {}
 
-  public record Stop(UUID id, UUID poiId, String name, int stopOrder, int visitDurationMinutes) {}
+  /** visible: the place is published and active, so visitors see this stop. */
+  public record Stop(
+      UUID id,
+      UUID poiId,
+      String name,
+      int stopOrder,
+      int visitDurationMinutes,
+      boolean visible) {}
 
   public record Route(
       UUID id,
@@ -83,13 +92,29 @@ public class ManagementMapper {
       String colorHex,
       UUID parentId,
       int sortOrder,
-      boolean active) {}
+      boolean active,
+      String introduction,
+      String history,
+      String productionProcess) {
+    public Catalog(
+        UUID id,
+        String code,
+        String name,
+        String slug,
+        String iconUrl,
+        String colorHex,
+        UUID parentId,
+        int sortOrder,
+        boolean active) {
+      this(id, code, name, slug, iconUrl, colorHex, parentId, sortOrder, active, "", "", "");
+    }
+  }
 
   public Media media(MediaAsset a) {
     return new Media(
         a.getId(),
         a.getCode(),
-        a.getBusiness().getId(),
+        id(a.getBusiness()),
         a.getPublicId(),
         a.getResourceType(),
         a.getStatus(),
@@ -100,7 +125,17 @@ public class ManagementMapper {
         a.getWidth(),
         a.getHeight(),
         a.getDuration(),
-        a.getAltText());
+        a.getAltText(),
+        "");
+  }
+
+  /** An attached file, with the role it has at its target. */
+  public Media media(MediaLink l) {
+    var m = media(l.getAsset());
+    return new Media(
+        m.id(), m.code(), m.businessId(), m.publicId(), m.resourceType(), m.status(), m.secureUrl(),
+        m.originalFilename(), m.format(), m.bytes(), m.width(), m.height(), m.duration(), m.altText(),
+        l.getRole());
   }
 
   public Item item(BaseEntity entity) {
@@ -138,6 +173,9 @@ public class ManagementMapper {
                 new HashSet<>(p.getCategoryLinks().stream().map(l -> id(l.getCategory())).toList()),
                 new HashSet<>(p.getActivities().stream().map(l -> id(l.getActivity())).toList()),
                 new HashSet<>(p.getAmenities().stream().map(l -> id(l.getAmenity())).toList()),
+                p.getTicketPrices().stream()
+                    .map(t -> new TicketPriceForm(t.label(), t.priceVnd()))
+                    .toList(),
                 p.getVersion());
       }
       case Product p -> {
@@ -149,6 +187,9 @@ public class ManagementMapper {
                 id(p.getProductType()),
                 p.getName(),
                 p.getDescription(),
+                p.getLabel(),
+                p.isFeatured(),
+                p.getStory(),
                 p.getVersion());
       }
       case ProductListing l -> {
@@ -159,6 +200,7 @@ public class ManagementMapper {
                 id(l.getPoi()),
                 id(l.getProduct()),
                 l.getPriceVnd(),
+                l.getPriceMaxVnd(),
                 l.getStockQuantity(),
                 l.isActive());
       }
@@ -189,9 +231,13 @@ public class ManagementMapper {
                 s.getIntroduction(),
                 s.getFounder(),
                 s.getFoundedYear(),
+                s.getFounderTitle(),
+                s.getFounderStory(),
                 s.getSections().stream()
                     .map(v -> new Section(v.heading(), v.body(), v.mediaIds()))
                     .toList(),
+                s.getExperienceName(),
+                s.getExperience(),
                 s.getVersion());
       }
       case TourismEvent e -> {
@@ -215,7 +261,12 @@ public class ManagementMapper {
         name = t.getName();
         details =
             new TourForm(
-                id(t.getBusiness()), t.getName(), t.getSlug(), t.getDescription(), t.getVersion());
+                id(t.getBusiness()),
+                t.getName(),
+                t.getSlug(),
+                t.getDescription(),
+                t.isFeatured(),
+                t.getVersion());
       }
       default -> throw new IllegalArgumentException("Loại dữ liệu không được hỗ trợ");
     }
@@ -245,7 +296,10 @@ public class ManagementMapper {
         id(s.getPoi()),
         s.getPoi().getName(),
         s.getStopOrder(),
-        s.getVisitDurationMinutes());
+        s.getVisitDurationMinutes(),
+        s.getPoi().isActive()
+            && s.getPoi().getPublicationStatus() == PublicationStatus.PUBLISHED
+            && (s.getPoi().getBusiness() == null || s.getPoi().getBusiness().isActive()));
   }
 
   public Route route(TourRouteSegment s) {

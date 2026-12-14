@@ -91,6 +91,116 @@ public class Poi extends ManagedContent {
   @ColumnDefault("0")
   private int ratingCount;
 
+  /** Dataset code ("Mã POI"), upper case; null for POIs created by hand without one. */
+  @Column(name = "source_code", unique = true)
+  private String sourceCode;
+
+  @Setter
+  @Column(nullable = false, columnDefinition = "text")
+  @ColumnDefault("''")
+  private String description = "";
+
+  /** "Ngành hàng" of a business POI. */
+  @Setter
+  @Column(nullable = false)
+  @ColumnDefault("''")
+  private String industry = "";
+
+  /** "Tầm giá": lowest and highest price in VND; both null when unknown. */
+  @Setter
+  @Column(name = "price_min_vnd")
+  private Long priceMinVnd;
+
+  @Setter
+  @Column(name = "price_max_vnd")
+  private Long priceMaxVnd;
+
+  /** Opening hours as written in the source when they could not be read into openingHours. */
+  @Setter
+  @Column(name = "opening_hours_note", nullable = false, columnDefinition = "text")
+  @ColumnDefault("''")
+  private String openingHoursNote = "";
+
+  /** Contact of the place itself; business POIs fall back to their business contact. */
+  @Setter
+  @Column(nullable = false)
+  @ColumnDefault("''")
+  private String phone = "";
+
+  @Setter
+  @Column(nullable = false)
+  @ColumnDefault("''")
+  private String email = "";
+
+  @Setter
+  @Column(nullable = false)
+  @ColumnDefault("''")
+  private String website = "";
+
+  @Setter
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "social_links", nullable = false, columnDefinition = "jsonb")
+  @ColumnDefault("'{}'::jsonb")
+  private Map<String, String> socialLinks = new java.util.LinkedHashMap<>();
+
+  @Setter
+  @Column(name = "year_built")
+  private Integer yearBuilt;
+
+  @Setter
+  @Column(name = "managing_unit", nullable = false)
+  @ColumnDefault("''")
+  private String managingUnit = "";
+
+  @Setter
+  @JdbcTypeCode(SqlTypes.JSON)
+  @Column(name = "ticket_prices", nullable = false, columnDefinition = "jsonb")
+  @ColumnDefault("'[]'::jsonb")
+  private List<TicketPrice> ticketPrices = new ArrayList<>();
+
+  /** Where the data came from, e.g. "Google Maps" or "Khảo sát thực địa". */
+  @Setter
+  @Column(name = "data_source", nullable = false)
+  @ColumnDefault("''")
+  private String dataSource = "";
+
+  /**
+   * Rating published elsewhere (e.g. Google Maps). Kept apart from ratingAverage, which only
+   * summarises reviews written in this app.
+   */
+  @Column(name = "external_rating", precision = 3, scale = 2)
+  private BigDecimal externalRating;
+
+  @Column(name = "external_rating_count")
+  private Integer externalRatingCount;
+
+  @Column(name = "external_rating_source", nullable = false)
+  @ColumnDefault("''")
+  private String externalRatingSource = "";
+
+  /** One ticket line, e.g. label "người lớn" and 60000; priceVnd is null when not a number. */
+  public record TicketPrice(String label, Long priceVnd) {}
+
+  public void setSourceCode(String sourceCode) {
+    this.sourceCode = SourceCodes.normalize(sourceCode);
+  }
+
+  public void setExternalRating(BigDecimal rating, Integer count, String source) {
+    if (rating == null) {
+      externalRating = null;
+      externalRatingCount = null;
+      externalRatingSource = "";
+      return;
+    }
+    if (rating.compareTo(BigDecimal.ONE) < 0 || rating.compareTo(BigDecimal.valueOf(5)) > 0)
+      throw new IllegalArgumentException("Điểm đánh giá bên ngoài phải từ 1 đến 5");
+    if (count != null && count < 0)
+      throw new IllegalArgumentException("Lượt đánh giá bên ngoài không được âm");
+    externalRating = rating.setScale(2, java.math.RoundingMode.HALF_UP);
+    externalRatingCount = count;
+    externalRatingSource = source == null ? "" : source.strip();
+  }
+
   public void updateRatingSummary(BigDecimal average, int count) {
     BigDecimal rounded = average.setScale(2, java.math.RoundingMode.HALF_UP);
     if (count < 0

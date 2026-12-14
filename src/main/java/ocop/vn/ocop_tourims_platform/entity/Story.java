@@ -35,6 +35,26 @@ public class Story extends ManagedContent {
 
   private Integer foundedYear;
 
+  /** "Chức danh" of the founder. */
+  @Column(name = "founder_title", nullable = false, columnDefinition = "text")
+  @ColumnDefault("''")
+  private String founderTitle = "";
+
+  /** "Câu chuyện nhà sáng lập". */
+  @Column(name = "founder_story", nullable = false, columnDefinition = "text")
+  @ColumnDefault("''")
+  private String founderStory = "";
+
+  /** "Mô tả kinh nghiệm". */
+  @Column(nullable = false, columnDefinition = "text")
+  @ColumnDefault("''")
+  private String experience = "";
+
+  /** "Tên trải nghiệm", the headline of the "Trải nghiệm tham quan" block. */
+  @Column(name = "experience_name", nullable = false, columnDefinition = "text")
+  @ColumnDefault("''")
+  private String experienceName = "";
+
   @JdbcTypeCode(SqlTypes.JSON)
   @Column(nullable = false, columnDefinition = "jsonb")
   private java.util.List<Section> sections = new java.util.ArrayList<>();

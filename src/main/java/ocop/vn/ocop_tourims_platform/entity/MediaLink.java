@@ -38,4 +38,9 @@ public class MediaLink extends BaseEntity {
 
   @Column(name = "sort_order", nullable = false)
   private int sortOrder;
+
+  /** What the file is for at its target, e.g. cover, gallery, logo, stage-2; empty if unset. */
+  @Column(nullable = false)
+  @ColumnDefault("''")
+  private String role = "";
 }

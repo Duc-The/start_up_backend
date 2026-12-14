@@ -79,18 +79,68 @@ public interface HomeMapper {
             .map(l -> l.getAmenity())
             .filter(Amenity::isActive)
             .map(this::amenity)
-            .toList());
+            .toList(),
+        info(p));
   }
 
-  default ProductCard product(ProductListing listing) {
-    Product p = listing.getProduct();
+  default PoiInfo info(Poi p) {
+    return new PoiInfo(
+        p.getDescription(),
+        p.getIndustry(),
+        p.getPriceMinVnd(),
+        p.getPriceMaxVnd(),
+        p.getOpeningHoursNote(),
+        p.getPhone(),
+        p.getEmail(),
+        p.getWebsite(),
+        new LinkedHashMap<>(p.getSocialLinks()),
+        p.getYearBuilt(),
+        p.getManagingUnit(),
+        p.getTicketPrices().stream().map(t -> new TicketPrice(t.label(), t.priceVnd())).toList(),
+        p.getDataSource(),
+        p.getExternalRating(),
+        p.getExternalRatingCount(),
+        p.getExternalRatingSource());
+  }
+
+  static Certificate certificate(Certification c) {
+    return certificate(c, null);
+  }
+
+  static Certificate certificate(Certification c, String imageUrl) {
+    return new Certificate(
+        c.getName(),
+        c.getType().name(),
+        c.getOcopStars(),
+        c.getExpiresOn(),
+        c.getIssuingAuthority(),
+        c.getIssuedOn(),
+        imageUrl);
+  }
+
+  default ProductCard product(ProductListing listing, java.util.Map<java.util.UUID, String> images) {
+    return card(listing.getProduct(), listing, images);
+  }
+
+  /** A product made at the place with no listing there: shown without price or stock. */
+  default ProductCard product(Product product, java.util.Map<java.util.UUID, String> images) {
+    return card(product, null, images);
+  }
+
+  /** images: certification id to scanned certificate (see CertificateImages). */
+  private static ProductCard card(
+      Product p, ProductListing listing, java.util.Map<java.util.UUID, String> images) {
     return new ProductCard(
         p.getId(),
-        listing.getId(),
+        listing == null ? null : listing.getId(),
         p.getName(),
         p.getImages().stream().findFirst().map(ProductImage::getImageUrl).orElse(null),
-        listing.getPriceVnd(),
-        listing.getStockQuantity(),
+        listing == null ? null : listing.getPriceVnd(),
+        listing == null ? null : listing.getPriceMaxVnd(),
+        listing == null ? null : listing.getStockQuantity(),
+        listing == null || listing.getStockStatus() == null
+            ? null
+            : listing.getStockStatus().name(),
         p.getCertifications().stream()
             .filter(
                 c ->
@@ -98,10 +148,7 @@ public interface HomeMapper {
                         && !c.getIssuedOn().isAfter(java.time.LocalDate.now())
                         && (c.getExpiresOn() == null
                             || !c.getExpiresOn().isBefore(java.time.LocalDate.now())))
-            .map(
-                c ->
-                    new Certificate(
-                        c.getName(), c.getType().name(), c.getOcopStars(), c.getExpiresOn()))
+            .map(c -> certificate(c, images.get(c.getId())))
             .toList());
   }
 

@@ -7,4 +7,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface PoiReviewRepository extends JpaRepository<PoiReview, UUID> {
   Page<PoiReview> findByPoiIdAndStatus(UUID poiId, ReviewStatus status, Pageable pageable);
+
+  java.util.Optional<PoiReview> findByPoiIdAndAuthorId(UUID poiId, UUID authorId);
 }

@@ -188,6 +188,11 @@ class ManagementApiTests {
     form.put("categoryIds", List.of());
     form.put("activityIds", List.of());
     form.put("amenityIds", List.of());
+    form.put(
+        "ticketPrices",
+        List.of(
+            Map.of("label", "Người lớn", "priceVnd", 50000),
+            Map.of("label", "Trẻ em", "priceVnd", 0)));
     form.put("version", version);
     return form;
   }
@@ -206,6 +211,10 @@ class ManagementApiTests {
     var poi = createPoi();
     String id = poi.path("id").asText();
     assertEquals("DRAFT", poi.path("publicationStatus").asText());
+    var tickets = poi.path("details").path("ticketPrices");
+    assertEquals(2, tickets.size());
+    assertEquals("Người lớn", tickets.get(0).path("label").asText());
+    assertEquals(50000, tickets.get(0).path("priceVnd").asLong());
     assertEquals(404, call("GET", "/api/v1/pois/" + id, null, null).status());
     assertEquals(
         403,
@@ -259,6 +268,20 @@ class ManagementApiTests {
             i ->
                 new CloudinaryGateway.Ticket(
                     "https://example.test/upload", "test-key", "signature"));
+    // Content without a business (tourism places) uses Admin-owned files: no business, Admin only.
+    var noBusiness = new HashMap<String, Object>();
+    noBusiness.put("businessId", null);
+    noBusiness.put("resourceType", "image");
+    noBusiness.put("altText", "Ảnh thử");
+    assertEquals(403, call("POST", path("/media/upload-signature"), partner, noBusiness).status());
+    var adminUpload = call("POST", path("/media/upload-signature"), admin, noBusiness);
+    assertEquals(201, adminUpload.status(), adminUpload.body().toString());
+    assertTrue(adminUpload.data().path("publicId").asText().startsWith("ocop/admin/"));
+    tx.executeWithoutResult(
+        s ->
+            em.createNativeQuery("delete from media_assets where id=:id")
+                .setParameter("id", UUID.fromString(adminUpload.data().path("id").asText()))
+                .executeUpdate());
     var upload =
         call(
             "POST",
@@ -314,6 +337,164 @@ class ManagementApiTests {
             .status());
     assertEquals(200, call("DELETE", path("/media/" + mediaId), partner, null).status());
     verify(cloud).destroy(publicId, "image");
+  }
+
+  /** Approves content a partner submitted, returning the published record. */
+  private JsonNode publish(String resource, JsonNode record) throws Exception {
+    String id = record.path("id").asText();
+    var submitted =
+        call(
+            "POST",
+            path("/" + resource + "/" + id + "/submit"),
+            partner,
+            Map.of("version", record.path("version").asLong()));
+    assertEquals(200, submitted.status(), submitted.body().toString());
+    var approved =
+        call(
+            "POST",
+            path("/" + resource + "/" + id + "/approve"),
+            admin,
+            Map.of("version", submitted.data().path("version").asLong()));
+    assertEquals(200, approved.status(), approved.body().toString());
+    return approved.data();
+  }
+
+  private UUID readyAsset(String type) {
+    return tx.execute(
+        s -> {
+          var a = new MediaAsset();
+          a.setBusiness(em.getReference(Business.class, businessId));
+          a.setPublicId("ocop/test/" + type + "-" + UUID.randomUUID());
+          a.setResourceType(type);
+          a.setStatus("READY");
+          a.setSecureUrl("https://res.cloudinary.com/test/" + type + "/" + UUID.randomUUID());
+          a.setFormat(type.equals("video") ? "mp4" : "jpg");
+          a.setUploadExpiresAt(Instant.now().plusSeconds(3600));
+          a.setCreatedBy(partnerId);
+          em.persist(a);
+          return a.getId();
+        });
+  }
+
+  @Test
+  void storyFieldsFileRolesAndFeaturedProductsReachThePlaceStory() throws Exception {
+    var poi = publish("pois", createPoi());
+    String poiId = poi.path("id").asText();
+    // A product marked with a highlight label and its own story.
+    var form = new HashMap<String, Object>();
+    form.put("manufacturerPoiId", poiId);
+    form.put("productTypeId", typeId);
+    form.put("name", "Đông trùng hạ thảo " + suffix);
+    form.put("description", "Mô tả ngắn");
+    form.put("label", "Sản phẩm chủ đạo");
+    form.put("featured", true);
+    form.put("story", "Nuôi trồng trên giá thể tảo xoắn");
+    var product = call("POST", path("/products"), partner, form);
+    assertEquals(201, product.status(), product.body().toString());
+    var details = product.data().path("details");
+    assertEquals("Sản phẩm chủ đạo", details.path("label").asText());
+    assertTrue(details.path("featured").asBoolean());
+    publish("products", product.data());
+    // A listing sold in several sizes carries a price range.
+    var listing = new HashMap<String, Object>();
+    listing.put("poiId", poiId);
+    listing.put("productId", product.data().path("id").asText());
+    listing.put("priceVnd", 64000);
+    listing.put("priceMaxVnd", 50000);
+    listing.put("active", true);
+    assertEquals(400, call("POST", path("/listings"), partner, listing).status());
+    listing.put("priceMaxVnd", 198000);
+    var sold = call("POST", path("/listings"), partner, listing);
+    assertEquals(201, sold.status(), sold.body().toString());
+    assertEquals(198000, sold.data().path("details").path("priceMaxVnd").asLong());
+    var sale = call("GET", "/api/v1/pois/" + poiId + "/products", null, null).data().path("items");
+    assertEquals(198000, sale.get(0).path("priceMaxVnd").asLong(), sale.toString());
+    // A product without label or featured flag stays out of "Sản phẩm nổi bật".
+    form.put("name", "Sản phẩm thường " + suffix);
+    form.put("label", "");
+    form.put("featured", false);
+    publish("products", call("POST", path("/products"), partner, form).data());
+
+    var story = new HashMap<String, Object>();
+    story.put("poiId", poiId);
+    story.put("name", "Câu chuyện " + suffix);
+    story.put("slug", "story-roles-" + suffix);
+    story.put("introduction", "Giới thiệu cơ sở");
+    story.put("founder", "PGS.TS. Nguyễn Văn A");
+    story.put("founderTitle", "Giám đốc");
+    story.put("founderStory", "Đưa khoa học ra khỏi phòng thí nghiệm");
+    story.put("experienceName", "Trải nghiệm thực tế quy trình sản xuất");
+    story.put("experience", "Tham quan phòng nuôi cấy");
+    // A step needs only its text; the detail is optional.
+    story.put(
+        "sections",
+        List.of(
+            Map.of("heading", "Chọn giống tốt", "body", "", "mediaIds", List.of()),
+            Map.of("heading", "Thu hoạch", "body", "Sấy thăng hoa", "mediaIds", List.of())));
+    var created = call("POST", path("/stories"), partner, story);
+    assertEquals(201, created.status(), created.body().toString());
+    assertEquals("Giám đốc", created.data().path("details").path("founderTitle").asText());
+    String storyId = created.data().path("id").asText();
+    UUID photo = readyAsset("image"), video = readyAsset("video"), visit = readyAsset("image");
+    var badRoles =
+        call(
+            "PUT",
+            path("/stories/" + storyId + "/media"),
+            partner,
+            Map.of(
+                "version",
+                created.data().path("version").asLong(),
+                "mediaIds",
+                List.of(photo, video),
+                "roles",
+                List.of("business")));
+    assertEquals(400, badRoles.status(), badRoles.body().toString());
+    var attached =
+        call(
+            "PUT",
+            path("/stories/" + storyId + "/media"),
+            partner,
+            Map.of(
+                "version",
+                created.data().path("version").asLong(),
+                "mediaIds",
+                List.of(photo, video, visit),
+                "roles",
+                List.of("business", "process", "tour")));
+    assertEquals(200, attached.status(), attached.body().toString());
+    var files = call("GET", path("/stories/" + storyId + "/media"), partner, null).data();
+    assertEquals("process", files.get(1).path("role").asText());
+    // Saving the files again without roles keeps the roles they had.
+    var current = call("GET", path("/stories/" + storyId), partner, null).data();
+    assertEquals(
+        200,
+        call(
+                "PUT",
+                path("/stories/" + storyId + "/media"),
+                partner,
+                Map.of(
+                    "version",
+                    current.path("version").asLong(),
+                    "mediaIds",
+                    List.of(video, photo, visit)))
+            .status());
+    files = call("GET", path("/stories/" + storyId + "/media"), partner, null).data();
+    assertEquals("process", files.get(0).path("role").asText());
+    publish("stories", call("GET", path("/stories/" + storyId), partner, null).data());
+
+    var place = call("GET", "/api/v1/discovery/places/" + poiId + "/content", null, null);
+    assertEquals(200, place.status(), place.body().toString());
+    var view = place.data().path("stories").get(0);
+    assertEquals("Trải nghiệm thực tế quy trình sản xuất", view.path("experienceName").asText());
+    assertEquals("Giám đốc", view.path("founderTitle").asText());
+    assertEquals("", view.path("sections").get(0).path("body").asText());
+    var roles = new ArrayList<String>();
+    view.path("media").forEach(m -> roles.add(m.path("type").asText() + ":" + m.path("role").asText()));
+    assertEquals(List.of("VIDEO:process", "IMAGE:business", "IMAGE:tour"), roles);
+    var featured = place.data().path("featuredProducts");
+    assertEquals(1, featured.size(), featured.toString());
+    assertEquals("Sản phẩm chủ đạo", featured.get(0).path("label").asText());
+    assertEquals("Nuôi trồng trên giá thể tảo xoắn", featured.get(0).path("story").asText());
   }
 
   @Test

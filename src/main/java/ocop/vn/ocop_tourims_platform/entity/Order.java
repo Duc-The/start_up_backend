@@ -41,6 +41,11 @@ public class Order extends BaseEntity {
   @ColumnDefault("'PENDING_PAYMENT'")
   private Status status = Status.PENDING_PAYMENT;
 
+  /** Paid in cash on delivery: the shop may ship before any payment is recorded. */
+  @Column(name = "cash_on_delivery", nullable = false)
+  @ColumnDefault("false")
+  private boolean cashOnDelivery;
+
   @Column(name = "recipient_name", nullable = false, columnDefinition = "text")
   private String recipientName;
 
@@ -121,8 +126,19 @@ public class Order extends BaseEntity {
     CANCELLED
   }
 
+  /** Marks a new order as paid in cash on delivery; only before checkout. */
+  public void payOnDelivery() {
+    if (getId() != null) throw new IllegalStateException("Payment method is fixed at checkout");
+    cashOnDelivery = true;
+  }
+
+  /** The shop may start shipping: paid online, or cash on delivery and not cancelled. */
+  public boolean readyToShip() {
+    return status == Status.PAID || (cashOnDelivery && status == Status.PENDING_PAYMENT);
+  }
+
   public void updateFulfillmentStatus(Status next) {
-    if (!((status == Status.PAID && next == Status.SHIPPED)
+    if (!((readyToShip() && next == Status.SHIPPED)
         || (status == Status.SHIPPED && next == Status.COMPLETED))) {
       throw new IllegalArgumentException("Không thể chuyển trạng thái đơn hàng theo yêu cầu");
     }

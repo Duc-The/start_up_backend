@@ -64,16 +64,22 @@ public class SecurityConfig {
                         "/api/v1/auths/register",
                         "/api/v1/auths/login",
                         "/api/v1/auths/refresh",
-                        "/api/v1/pois/directions")
+                        "/api/v1/pois/directions",
+                        "/api/v1/trips/generate",
+                        "/api/v1/pois/*/experience-registrations")
                     .permitAll()
                     .requestMatchers("/api/v1/management/**")
                     .hasAnyRole("ADMIN", "PARTNER")
                     .requestMatchers(
                         HttpMethod.GET,
                         "/api/v1/home/filters",
+                        "/api/v1/trips/tours/*",
+                        "/api/v1/trips/stops",
+                        "/api/v1/discovery/**",
                         "/api/v1/pois",
                         "/api/v1/pois/**",
-                        "/api/v1/search/suggestions")
+                        "/api/v1/search/suggestions",
+                        "/api/v1/search/places")
                     .permitAll()
                     .anyRequest()
                     .authenticated())

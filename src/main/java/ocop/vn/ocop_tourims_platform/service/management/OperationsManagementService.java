@@ -234,8 +234,9 @@ public class OperationsManagementService {
             .findFirst()
             .orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
     access.content(item.getProductListing().getPoi());
-    if (o.getStatus() != Order.Status.PAID && o.getStatus() != Order.Status.SHIPPED)
-      ManagementAccess.invalid("Chỉ được xử lý giao hàng sau khi thanh toán");
+    if (!o.readyToShip() && o.getStatus() != Order.Status.SHIPPED)
+      ManagementAccess.invalid(
+          "Chỉ được xử lý giao hàng sau khi thanh toán (hoặc với đơn thanh toán khi nhận hàng)");
     var current = item.getFulfillmentStatus();
     if (current != f.status()
         && !((current == OrderItem.FulfillmentStatus.PENDING
@@ -245,7 +246,7 @@ public class OperationsManagementService {
       ManagementAccess.invalid("Trạng thái giao hàng không hợp lệ");
     item.setFulfillmentStatus(f.status());
     access.stamp(item, false);
-    if (o.getStatus() == Order.Status.PAID
+    if (o.readyToShip()
         && o.getItems().stream()
             .allMatch(i -> i.getFulfillmentStatus() != OrderItem.FulfillmentStatus.PENDING))
       o.updateFulfillmentStatus(Order.Status.SHIPPED);

@@ -11,6 +11,7 @@ import ocop.vn.ocop_tourims_platform.entity.*;
 import ocop.vn.ocop_tourims_platform.mapper.*;
 import ocop.vn.ocop_tourims_platform.repository.*;
 import org.springframework.data.domain.*;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +29,8 @@ public class HomeService {
   private final NotificationRepository notifications;
   private final PoiReviewRepository reviews;
   private final ProductListingRepository listings;
+  private final DiscoveryProductRepository madeProducts;
+  private final CertificateImages certificateImages;
   private final HomeQueryRepository query;
   private final HomeMapper mapper;
   private final UserMapper userMapper;
@@ -84,6 +87,8 @@ public class HomeService {
         .toList();
   }
 
+  // Only anonymous results are shared: a signed-in user's cards carry their own favorite flags.
+  @Cacheable(cacheNames = PublicCaches.POI_SEARCH, key = "#f.toString()", condition = "#user == null")
   public PageData<PoiCard> search(PoiFilter f, UUID user) {
     var result = query.search(f, false);
     Set<UUID> saved = saved(user, result.items());
@@ -96,6 +101,7 @@ public class HomeService {
         f.pageSize());
   }
 
+  @Cacheable(cacheNames = PublicCaches.POI_MAP, key = "#f.toString()")
   public PageData<Marker> map(PoiFilter f) {
     var result = query.search(f, true);
     return new PageData<>(
@@ -118,7 +124,7 @@ public class HomeService {
     activePoi(id);
     Detail d =
         cache.get(
-            "home:v1:poi:" + id,
+            "home:v2:poi:" + id,
             Detail.class,
             Duration.ofMinutes(2),
             () -> mapper.detail(activePoi(id)));
@@ -138,18 +144,37 @@ public class HomeService {
             null,
             favorite);
     return new Detail(
-        personal, d.lat(), d.lng(), d.openingHours(), d.media(), d.activities(), d.amenities());
+        personal,
+        d.lat(),
+        d.lng(),
+        d.openingHours(),
+        d.media(),
+        d.activities(),
+        d.amenities(),
+        d.info());
   }
 
+  @Cacheable(cacheNames = PublicCaches.POI_PRODUCTS, key = "#id + ':' + #page + ':' + #size")
   public PageData<ProductCard> products(UUID id, int page, int size) {
     activePoi(id);
-    var data =
-        listings.findByPoiIdAndActiveTrueAndProductActiveTrue(id, pageable(page, size, "id"));
+    // Products sold here (with price) first, then products made here that are not sold here.
+    var sold =
+        listings
+            .findByPoiIdAndActiveTrueAndProductActiveTrue(id, Pageable.unpaged(Sort.by("id")))
+            .getContent();
+    var made = madeProducts.madeAtWithoutListing(id);
+    var images =
+        certificateImages.of(
+            java.util.stream.Stream.concat(
+                    sold.stream().map(ProductListing::getProduct), made.stream())
+                .flatMap(p -> p.getCertifications().stream())
+                .toList());
+    var all = new ArrayList<ProductCard>();
+    sold.forEach(l -> all.add(mapper.product(l, images)));
+    made.forEach(p -> all.add(mapper.product(p, images)));
+    int from = Math.min(all.size(), page * size);
     return new PageData<>(
-        data.getContent().stream().map(mapper::product).toList(),
-        data.getTotalElements(),
-        page,
-        size);
+        List.copyOf(all.subList(from, Math.min(all.size(), from + size))), all.size(), page, size);
   }
 
   public PageData<Review> reviews(UUID id, int page, int size) {

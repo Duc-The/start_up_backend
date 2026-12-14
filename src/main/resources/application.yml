@@ -6,8 +6,8 @@ spring:
     default: local
   servlet:
     multipart:
-      max-file-size: 5MB
-      max-request-size: 6MB
+      max-file-size: 10MB
+      max-request-size: 11MB
   application:
     name: ocop_tourims_platform
 
@@ -30,20 +30,26 @@ spring:
         format_sql: true
         default_batch_fetch_size: 100
 
-  mongodb:
-    uri: ${URL_MONGO:}
-
   data:
     redis:
-      host: localhost
-      port: 6379
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s
+  # Public read APIs (map, discovery, products, stories, events, tours) are cached in Redis.
+  # Every management write empties them, see PublicCaches.
+  cache:
+    type: redis
+
+app:
+  cache:
+    ttl: 20m
 
 
 
 map4d:
   route:
     base-url: https://api.map4d.vn
-    api-key: ${API-KEY:}
+    api-key: ${MAP4D_API_KEY:${API-KEY:}}
 
 secret-key:
   access-key: ${ACCESS_KEY:}

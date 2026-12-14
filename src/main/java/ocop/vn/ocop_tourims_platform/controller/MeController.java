@@ -7,6 +7,10 @@ import lombok.RequiredArgsConstructor;
 import ocop.vn.ocop_tourims_platform.common.ApiResponse;
 import ocop.vn.ocop_tourims_platform.dto.response.HomeResponse.*;
 import ocop.vn.ocop_tourims_platform.dto.response.UserResponse;
+import jakarta.validation.Valid;
+import ocop.vn.ocop_tourims_platform.dto.request.CustomerRequest.OrderForm;
+import ocop.vn.ocop_tourims_platform.dto.response.CustomerResponse;
+import ocop.vn.ocop_tourims_platform.service.CustomerService;
 import ocop.vn.ocop_tourims_platform.service.HomeService;
 import org.springframework.http.*;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,6 +22,74 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/me")
 public class MeController {
   private final HomeService service;
+  private final CustomerService customer;
+
+  @GetMapping("/favorite-products")
+  public ResponseEntity<ApiResponse<PageData<CustomerResponse.FavoriteProduct>>> favoriteProducts(
+      @AuthenticationPrincipal Jwt jwt,
+      @RequestParam(defaultValue = "0") @Min(0) int page,
+      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+      HttpServletRequest request) {
+    return success(
+        customer.favoriteProducts(user(jwt), page, size),
+        "Lấy sản phẩm yêu thích thành công",
+        request);
+  }
+
+  /** Ids of every saved product, to fill the hearts on product cards. */
+  @GetMapping("/favorite-products/ids")
+  public ResponseEntity<ApiResponse<List<UUID>>> favoriteProductIds(
+      @AuthenticationPrincipal Jwt jwt, HttpServletRequest request) {
+    return success(customer.favoriteProductIds(user(jwt)), "Lấy sản phẩm yêu thích thành công", request);
+  }
+
+  @PutMapping("/favorite-products/{productId}")
+  public ResponseEntity<ApiResponse<Void>> favoriteProduct(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID productId, HttpServletRequest request) {
+    customer.favoriteProduct(user(jwt), productId);
+    return success(null, "Đã thêm vào sản phẩm yêu thích", request);
+  }
+
+  @DeleteMapping("/favorite-products/{productId}")
+  public ResponseEntity<ApiResponse<Void>> unfavoriteProduct(
+      @AuthenticationPrincipal Jwt jwt, @PathVariable UUID productId, HttpServletRequest request) {
+    customer.unfavoriteProduct(user(jwt), productId);
+    return success(null, "Đã bỏ khỏi sản phẩm yêu thích", request);
+  }
+
+  /** "Đặt hàng ngay": the cart becomes one order, paid in cash on delivery. */
+  @PostMapping("/orders")
+  public ResponseEntity<ApiResponse<CustomerResponse.Order>> placeOrder(
+      @AuthenticationPrincipal Jwt jwt,
+      @Valid @RequestBody OrderForm form,
+      HttpServletRequest request) {
+    var body =
+        ApiResponse.success(
+            HttpStatus.CREATED,
+            "Đặt hàng thành công",
+            customer.placeOrder(user(jwt), form),
+            request.getRequestURI());
+    return ResponseEntity.status(body.status()).cacheControl(CacheControl.noStore()).body(body);
+  }
+
+  @GetMapping("/experience-registrations")
+  public ResponseEntity<ApiResponse<PageData<CustomerResponse.Registration>>> registrations(
+      @AuthenticationPrincipal Jwt jwt,
+      @RequestParam(defaultValue = "0") @Min(0) int page,
+      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+      HttpServletRequest request) {
+    return success(
+        customer.myRegistrations(user(jwt), page, size), "Lấy đăng ký trải nghiệm thành công", request);
+  }
+
+  @GetMapping("/orders")
+  public ResponseEntity<ApiResponse<PageData<CustomerResponse.Order>>> orders(
+      @AuthenticationPrincipal Jwt jwt,
+      @RequestParam(defaultValue = "0") @Min(0) int page,
+      @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+      HttpServletRequest request) {
+    return success(customer.myOrders(user(jwt), page, size), "Lấy đơn hàng thành công", request);
+  }
 
   @GetMapping
   public ResponseEntity<ApiResponse<UserResponse>> me(

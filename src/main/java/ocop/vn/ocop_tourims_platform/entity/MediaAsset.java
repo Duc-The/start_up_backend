@@ -16,9 +16,13 @@ public class MediaAsset extends BaseEntity {
   @Column(name = "media_id", nullable = false, unique = true, insertable = false, updatable = false)
   private String code;
 
-  @ManyToOne(fetch = FetchType.LAZY, optional = false)
-  @JoinColumn(nullable = false)
+  /** Owning business; null for assets the Admin manages directly (e.g. tourism POIs). */
+  @ManyToOne(fetch = FetchType.LAZY)
   private Business business;
+
+  /** SHA-256 of the uploaded file (hex), so a re-import does not upload the same file twice. */
+  @Column(length = 64, unique = true)
+  private String sha256;
 
   @Column(nullable = false, unique = true)
   private String publicId;

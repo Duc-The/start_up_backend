@@ -34,6 +34,7 @@ class HomeApiTests {
       userId,
       otherId,
       productId,
+      madeOnlyId,
       categoryId;
   String token, otherToken;
   final List<UUID> catalogIds = new ArrayList<>();
@@ -101,6 +102,14 @@ class HomeApiTests {
           listing.setPriceVnd(10000);
           listing.setStockQuantity(10);
           em.persist(listing);
+          // Made at this place but not sold here: still belongs on the place's product tab.
+          Product madeOnly = new Product();
+          madeOnly.setName("Mắm nêm " + suffix);
+          madeOnly.setDescription("Mô tả");
+          madeOnly.setProductType(leaf);
+          madeOnly.setManufacturerPoi(poi);
+          em.persist(madeOnly);
+          madeOnlyId = madeOnly.getId();
           Certification cert = new Certification(product, Certification.Type.OCOP, (short) 4);
           cert.setName("Chứng nhận");
           cert.setCertificateNumber(suffix);
@@ -147,6 +156,10 @@ class HomeApiTests {
               .setParameter("id", productId)
               .executeUpdate();
           em.remove(em.find(Product.class, productId));
+          em.remove(em.find(Product.class, madeOnlyId));
+          em.createNativeQuery("delete from poi_reviews where poi_ref_id=:id")
+              .setParameter("id", poiId)
+              .executeUpdate();
           em.flush();
           em.remove(em.find(Poi.class, poiId));
           em.flush();
@@ -195,9 +208,14 @@ class HomeApiTests {
     call("GET", "/pois?lat=NaN&lng=108", null, 400);
     call("GET", "/pois/" + poiId, null, 200);
     call("GET", "/pois/" + poiId, null, 200);
-    assertEquals(
-        1,
-        call("GET", "/pois/" + poiId + "/products", null, 200).path("data").path("total").asInt());
+    var placeProducts = call("GET", "/pois/" + poiId + "/products", null, 200).path("data");
+    assertEquals(2, placeProducts.path("total").asInt());
+    // Sold here first (with price), then made here without a listing (no price).
+    assertEquals(productId.toString(), placeProducts.path("items").get(0).path("id").asText());
+    assertEquals(10000, placeProducts.path("items").get(0).path("priceVnd").asLong());
+    assertEquals(madeOnlyId.toString(), placeProducts.path("items").get(1).path("id").asText());
+    assertTrue(placeProducts.path("items").get(1).path("priceVnd").isNull());
+    assertTrue(placeProducts.path("items").get(1).path("listingId").isNull());
     call("GET", "/pois/" + poiId + "/reviews", null, 200);
     call(
         "GET",
@@ -236,6 +254,53 @@ class HomeApiTests {
     call("PATCH", "/me/notifications/" + noticeId + "/read", token, 200);
     call("PATCH", "/me/notifications/read-all", token, 200);
     assertEquals(0, call("GET", "/me/notifications/unread-count", token, 200).path("data").asInt());
+  }
+
+  private JsonNode send(String method, String path, String access, String body, int expected)
+      throws Exception {
+    var request =
+        HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1" + path))
+            .header("Content-Type", "application/json")
+            .method(method, HttpRequest.BodyPublishers.ofString(body));
+    if (access != null) request.header("Authorization", "Bearer " + access);
+    var response =
+        HttpClient.newHttpClient().send(request.build(), HttpResponse.BodyHandlers.ofString());
+    assertEquals(expected, response.statusCode(), response.body());
+    return json.readTree(response.body());
+  }
+
+  private JsonNode rating() throws Exception {
+    return call("GET", "/pois/" + poiId, null, 200).path("data").path("poi");
+  }
+
+  @Test
+  void visitorsRateAPlaceOnceAndTheAverageFollows() throws Exception {
+    String path = "/pois/" + poiId + "/reviews/me";
+    call("GET", path, null, 401);
+    send("PUT", path, null, "{\"rating\":4}", 401);
+    send("PUT", path, token, "{\"rating\":6}", 400);
+    var none = call("GET", path, token, 200).path("data");
+    assertTrue(none.isNull() || none.isMissingNode());
+
+    send("PUT", path, token, "{\"rating\":4,\"comment\":\" Ngon \"}", 200);
+    send("PUT", path, otherToken, "{\"rating\":2}", 200);
+    assertEquals(2, rating().path("ratingCount").asInt());
+    assertEquals(3.0, rating().path("ratingAverage").asDouble(), 0.001);
+
+    // Editing replaces the user's review instead of adding a second one.
+    var mine = send("PUT", path, token, "{\"rating\":5,\"comment\":\"Rất ngon\"}", 200);
+    assertEquals(5, mine.path("data").path("rating").asInt());
+    assertEquals(2, rating().path("ratingCount").asInt());
+    assertEquals(3.5, rating().path("ratingAverage").asDouble(), 0.001);
+    assertEquals("Rất ngon", call("GET", path, token, 200).path("data").path("comment").asText());
+    assertEquals(
+        2, call("GET", "/pois/" + poiId + "/reviews", null, 200).path("data").path("total").asInt());
+
+    send("DELETE", path, otherToken, "", 200);
+    send("DELETE", path, otherToken, "", 404);
+    assertEquals(1, rating().path("ratingCount").asInt());
+    assertEquals(5.0, rating().path("ratingAverage").asDouble(), 0.001);
+    send("PUT", "/pois/" + UUID.randomUUID() + "/reviews/me", token, "{\"rating\":3}", 404);
   }
 
   private JsonNode call(String method, String path, String access, int expected) throws Exception {

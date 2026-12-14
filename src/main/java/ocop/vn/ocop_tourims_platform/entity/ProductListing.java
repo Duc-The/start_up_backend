@@ -34,14 +34,37 @@ public class ProductListing extends BaseEntity {
     @JoinColumn(name = "poi_ref_id", nullable = false)
     private Poi poi;
 
+    /** Lowest price ("Giá thấp nhất"); orders and carts use this price. */
     @Setter
     @Column(name = "price_vnd", nullable = false)
     private long priceVnd;
 
+    /** Highest price ("Giá cao nhất"); null when the listing has a single price. */
+    @Column(name = "price_max_vnd")
+    private Long priceMaxVnd;
+
+    /** "Tình trạng kho"; null when not stated. */
     @Setter
-    @Column(name = "stock_quantity", nullable = false)
-    @ColumnDefault("0")
-    private int stockQuantity;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "stock_status")
+    private StockStatus stockStatus;
+
+    public enum StockStatus {
+        IN_STOCK,
+        LIMITED,
+        OUT_OF_STOCK
+    }
+
+    public void setPriceMaxVnd(Long priceMaxVnd) {
+        if (priceMaxVnd != null && priceMaxVnd < priceVnd)
+            throw new IllegalArgumentException("Giá cao nhất không được thấp hơn giá thấp nhất");
+        this.priceMaxVnd = priceMaxVnd;
+    }
+
+    /** Units in stock; null when unknown (the dataset only gives stockStatus). */
+    @Setter
+    @Column(name = "stock_quantity")
+    private Integer stockQuantity;
 
     @Setter
     @Column(name = "is_active", nullable = false)

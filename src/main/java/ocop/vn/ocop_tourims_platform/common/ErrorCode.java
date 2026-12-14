@@ -18,6 +18,7 @@ public enum ErrorCode {
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "Bạn không có quyền thực hiện yêu cầu"),
     DATA_CONFLICT(HttpStatus.CONFLICT, "Dữ liệu bị trùng hoặc không đáp ứng ràng buộc của hệ thống"),
     ROUTE_NOT_FOUND(HttpStatus.NOT_FOUND, "Chưa tìm được đường đi phù hợp giữa các điểm đã chọn"),
+    PLACE_SEARCH_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Chưa tìm được địa chỉ từ Map4D. Vui lòng thử lại hoặc kiểm tra quyền tìm kiếm của API key"),
     ROUTE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Chưa lấy được lộ trình từ Map4D. Vui lòng kiểm tra quyền chỉ đường của key hoặc thử lại sau"),
     SERVICE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Dịch vụ tạm thời gián đoạn, vui lòng thử lại sau"),
     VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "Dữ liệu đầu vào không hợp lệ"),
